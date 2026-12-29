@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NGES Live Scanner</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+body{font-family:sans-serif;max-width:460px;margin:auto;padding:12px}
+video{width:100%;border-radius:10px;background:#000}
+button{width:100%;padding:16px;font-size:17px;border:0;border-radius:8px;background:#111827;color:#fff}
+#msg{font-weight:bold}
+</style></head><body>
+<video id="video" playsinline muted></video>
+<p id="msg">Starting camera…</p>
+<button id="done">Done</button>
+<ul id="list"></ul>
+<script>
+const APP_URL = 'https://script.google.com/macros/s/AKfycbwjoiGftqFxMON4zvRUgpQ02ioeb90l7dJ5Q3fQltGfdZEdf_E5m0KmT_FngxBtzn-Klg/exec';
+const $ = id => document.getElementById(id);
+const state = JSON.parse(new URLSearchParams(location.search).get('s') || '{"mode":"out","ids":[]}');
+const ids = new Set(state.ids);
+const canvas = document.createElement('canvas');
+const g = canvas.getContext('2d', { willReadFrequently: true });
+
+function show() {
+  $('done').textContent = 'Done (' + ids.size + ' scanned)';
+  $('list').replaceChildren(...[...ids].reverse().map(id => {
+    const li = document.createElement('li');
+    li.textContent = id;
+    return li;
+  }));
+}
+
+function tick() {
+  const v = $('video');
+  if (v.videoWidth) {
+    canvas.width = 640;
+    canvas.height = 640 * v.videoHeight / v.videoWidth;
+    g.drawImage(v, 0, 0, canvas.width, canvas.height);
+    const code = jsQR(g.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    const id = code && code.data.trim().toUpperCase();
+    if (id && /^NGE-[A-Z]+-\d+$/.test(id) && !ids.has(id)) {
+      ids.add(id);
+      $('msg').textContent = '✅ ' + id;
+      if (navigator.vibrate) navigator.vibrate(100);
+      show();
+    }
+  }
+  setTimeout(tick, 200);
+}
+
+$('done').onclick = () => {
+  state.ids = [...ids];
+  location.href = APP_URL + '?s=' + encodeURIComponent(JSON.stringify(state));
+};
+
+navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+  .then(stream => {
+    $('video').srcObject = stream;
+    $('video').play();
+    $('msg').textContent = 'Point at a sticker';
+    tick();
+  })
+  .catch(e => $('msg').textContent = '⚠️ Camera not available: ' + e.message + '. Allow camera access and reload.');
+show();
+</script></body></html>
